@@ -1,4 +1,4 @@
-# Assistive ASR
+# Open Assistive ASR
 
 This repository provides an open-source framework for assistive Automatic Speech Recognition (ASR) powered by the Whisper Base model. Designed as a full-stack web application (frontend and backend), it facilitates data collection, personalized model training, and real-time usage for people with speech impediments. 
 
