@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- This is the exact style block you provided -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Therapist Admin - Assistive ASR</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Load Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Apply Inter font as the default */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom styles for our salmon-pink theme */
+        :root {
+            --theme-bg: #FFF1F2; /* rose-50 */
+            --theme-primary: #F43F5E; /* rose-500 */
+            --theme-primary-hover: #E11D48; /* rose-600 */
+            --theme-text: #881337; /* rose-900 */
+        }
+
+        /* Base button style using theme variables */
+        .btn {
+            background-color: var(--theme-primary);
+            color: white;
+            font-weight: 600;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            width: 100%;
+            transition: background-color 0.2s;
+        }
+        .btn:hover {
+            background-color: var(--theme-primary-hover);
+        }
+
+        /* Back button style */
+        .btn-back {
+            color: var(--theme-primary);
+            font-weight: 500;
+            background: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+        }
+        .btn-back:hover {
+            text-decoration: underline;
+        }
+
+        /* Modal styles */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        
+        /* CSS Loader for the modal */
+        .loader {
+            border: 4px solid #f3f3f3; /* Light grey */
+            border-top: 4px solid var(--theme-primary); /* Rose */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen" style="background-color: var(--theme-bg);">
+
+    <!-- Main App Container -->
+    <div class="w-full max-w-md p-8 bg-white rounded-2xl shadow-xl">
+
+        <!-- Screen 1: Welcome -->
+        <div id="screen-welcome" style="display: block;">
+            <h1 class="text-3xl font-bold text-center mb-8" style="color: var(--theme-text);">Therapist Portal</h1>
+            <div class="space-y-4">
+                <button class="btn" onclick="showScreen('screen-add-words')">Add Practice Words</button>
+                <button class="btn" onclick="showScreen('screen-add-topic')">Add Conversation Topic</button>
+            </div>
+        </div>
+
+        <!-- Screen 2: Add Practice Words -->
+        <div id="screen-add-words" style="display: none;">
+            <button class="btn-back mb-4" onclick="showScreen('screen-welcome')">&larr; Return to Menu</button>
+            <h2 class="text-2xl font-bold mb-4" style="color: var(--theme-text);">Add Practice Words</h2>
+            <label for="words-input" class="block text-sm font-medium text-gray-700 mb-2">Enter phrases, one per line:</label>
+            <textarea id="words-input" class="w-full h-48 p-3 border border-gray-300 rounded-lg focus:ring-rose-500 focus:border-rose-500" placeholder="The quick brown fox..."></textarea>
+            <button class="btn mt-4" onclick="submitWords()">Submit Words</button>
+        </div>
+
+        <!-- Screen 3: Add Conversation Topic -->
+        <div id="screen-add-topic" style="display: none;">
+            <button class="btn-back mb-4" onclick="showScreen('screen-welcome')">&larr; Return to Menu</button>
+            <h2 class="text-2xl font-bold mb-4" style="color: var(--theme-text);">Add Conversation Topic</h2>
+            <label for="topic-input" class="block text-sm font-medium text-gray-700 mb-2">Enter a conversation topic:</label>
+            <textarea id="topic-input" class="w-full h-32 p-3 border border-gray-300 rounded-lg focus:ring-rose-500 focus:border-rose-500" placeholder="e.g., Ordering at a restaurant"></textarea>
+            <button class="btn mt-4" onclick="submitTopic()">Submit Topic</button>
+        </div>
+
+    </div>
+    
+    <!-- Modal for Loading and Success -->
+    <div id="modal" class="modal-overlay fixed inset-0 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center">
+            <!-- Loader -->
+            <div id="modal-loader" style="display: none;">
+                <div class="loader"></div>
+                <p class="text-gray-700" id="modal-loading-text">Submitting...</p>
+            </div>
+            <!-- Message (Success/Error) -->
+            <div id="modal-message" style="display: none;">
+                <p id="modal-message-text" class="text-lg text-gray-800 mb-6"></p>
+                <button class="btn" onclick="hideModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const WEBSOCKET_URL = "wss://assitive-asr-czech.onrender.com/";
+        let wsClientId = null; 
+        
+        // --- State ---
+        let webSocket;
+
+        // --- WebSocket ---
+        function connectWebSocket() {
+            console.log("Connecting to server...");
+            webSocket = new WebSocket(WEBSOCKET_URL);
+
+            webSocket.onopen = () => {
+                console.log("WebSocket connected.");
+                // Register this client as a therapist
+                webSocket.send(JSON.stringify({
+                    action: "register_client",
+                    role: "therapist"
+                }));
+            };
+
+            webSocket.onmessage = (event) => {
+                console.log("WS Message (In):", event.data);
+                const msg = JSON.parse(event.data);
+
+                // Handle responses from the server
+                if (msg.type === "add_words_success") {
+                    showModalMessage("Success!", "Practice words have been added.");
+                } else if (msg.type === "add_topic_success") {
+                    showModalMessage("Success!", "Conversation topic has been added.");
+                } else if (msg.type === "error") {
+                    showModalMessage("Error", msg.message || "An unknown error occurred.");
+                }
+                if (msg.action === 'session_id') {
+                    wsClientId = msg.id;
+                    // Register client's name so that data can be loaded
+                   webSocket.send(JSON.stringify({
+                        action: "set_client_name",
+                        client_id: wsClientId,
+                        client_name: window.location.pathname.replace("/therapist/","")
+                    }));
+                    console.log(`Registered with server. Client ID: ${wsClientId}`);
+                }
+            };
+
+            webSocket.onclose = () => {
+                console.warn("WebSocket closed. Attempting to reconnect in 3s...");
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            webSocket.onerror = (error) => {
+                console.error("WebSocket error:", error);
+                showModalMessage("Connection Error", "Could not connect to the server.");
+            };
+        }
+
+        // --- Screen Navigation ---
+        function showScreen(screenId) {
+            document.querySelectorAll('.w-full.max-w-md > div').forEach(div => {
+                div.style.display = 'none';
+            });
+            document.getElementById(screenId).style.display = 'block';
+        }
+
+        // --- Modal ---
+        function showLoadingModal(message) {
+            document.getElementById('modal-loader').style.display = 'block';
+            document.getElementById('modal-loading-text').textContent = message;
+            document.getElementById('modal-message').style.display = 'none';
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        function showModalMessage(title, message) {
+            // Re-use the loader modal elements for simplicity
+            document.getElementById('modal-loader').style.display = 'none';
+            document.getElementById('modal-message').style.display = 'block';
+            document.getElementById('modal-message-text').innerHTML = `<strong>${title}</strong><br>${message}`;
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        function hideModal() {
+            document.getElementById('modal').style.display = 'none';
+        }
+
+        // --- Form Submission ---
+        function submitWords() {
+            const text = document.getElementById('words-input').value;
+            const phrases = text.split('\n').filter(p => p.trim() !== '');
+
+            if (phrases.length === 0) {
+                showModalMessage("Error", "Please enter at least one phrase.");
+                return;
+            }
+
+            showLoadingModal("Submitting new practice words...");
+            webSocket.send(JSON.stringify({
+                action: "add_practice_words",
+                phrases: phrases,
+                client_id: wsClientId
+            }));
+        }
+
+        function submitTopic() {
+            const topic = document.getElementById('topic-input').value.trim();
+
+            if (topic === '') {
+                showModalMessage("Error", "Please enter a conversation topic.");
+                return;
+            }
+
+            showLoadingModal("Submitting new conversation topic...");
+            webSocket.send(JSON.stringify({
+                action: "add_conversation_topic",
+                topic: topic,
+                client_id: wsClientId
+            }));
+        }
+
+        // --- Init ---
+        document.addEventListener('DOMContentLoaded', connectWebSocket);
+
+    </script>
+</body>
+</html>

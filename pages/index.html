@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Assistive ASR</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <!-- Load Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Apply Inter font as the default */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom styles for our salmon-pink theme */
+        :root {
+            --theme-bg: #FFF1F2; /* rose-50 */
+            --theme-primary: #F43F5E; /* rose-500 */
+            --theme-primary-hover: #E11D48; /* rose-600 */
+            --theme-text: #881337; /* rose-900 */
+        }
+
+        /* Add a class for the recording button */
+        .record-active {
+            animation: pulse 1.5s infinite;
+        }
+        
+        /* Class for inference recording active */
+        .inference-record-active {
+            box-shadow: 0 0 20px 8px rgba(244, 63, 94, 0.4); /* Pulsing shadow */
+            border-color: var(--theme-primary);
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: .8;
+                transform: scale(1.05);
+            }
+        }
+        
+        /* Ensure transcription input takes full height */
+        #practice-transcription-input, #inference-manual-input {
+            resize: none;
+        }
+
+        /* Modal styles */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        
+        /* Tappable words in inference */
+        .tappable-word {
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+        .tappable-word:hover {
+            background-color: #FDE2E4; /* rose-100 */
+        }
+        .tappable-word:active {
+             background-color: #FCCDD3; /* rose-200 */
+             transform: scale(0.95);
+        }
+
+        /* Styles for the buttons inside the modal */
+        .modal-actions {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .modal-btn {
+            padding: 8px 20px;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .modal-btn-confirm { background-color: #ef4444; color: white; }
+        .modal-btn-cancel { background-color: #e5e7eb; color: #374151; }
+
+    </style>
+</head>
+<body class="bg-rose-50 touch-manipulation">
+
+    <!-- Main application container -->
+    <div id="app-container" class="max-w-[90vw] mx-auto min-h-screen flex flex-col p-4">
+
+        <!-- 
+          SCREEN: Welcome
+        -->
+        <div id="screen-welcome" class="flex-grow flex flex-col justify-center items-center">
+            <header class="text-center mb-12">
+                <h1 class="text-4xl font-bold font-sans text-rose-900 text-[4cqh]">Assistive ASR</h1>
+                <p class="text-lg text-rose-700 mt-2">Welcome! Please select an option.</p>
+            </header>
+            
+            <main class="w-full">
+                <!-- Button: Train AI -->
+                <button 
+                    onclick="showScreen('train')"
+                    class="w-full bg-rose-500 text-white font-semibold font-sans py-5 px-6 my-3 rounded-xl shadow-lg transform transition-transform active:scale-95 hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-400 focus:ring-opacity-75 h-[20cqh] text-[4cqh]">
+                    Train AI
+                </button>
+                
+                <!-- Button: Practice the Speech -->
+                <button 
+                    onclick="showScreen('practice')"
+                    class="w-full bg-rose-500 text-white font-semibold font-sans py-5 px-6 my-3 rounded-xl shadow-lg transform transition-transform active:scale-95 hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-400 focus:ring-opacity-75 h-[20cqh] text-[4cqh]">
+                    Practice the Speech
+                </button>
+                
+                <!-- Button: Inference -->
+                <button 
+                    onclick="showScreen('inference')"
+                    class="w-full bg-rose-500 text-white font-semibold font-sans py-5 px-6 my-3 rounded-xl shadow-lg transform transition-transform active:scale-95 hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-400 focus:ring-opacity-75 h-[20cqh] text-[4cqh]">
+                    Inference
+                </button>
+            </main>
+        </div>
+
+        <!-- 
+          SCREEN: Train AI
+        -->
+        <div id="screen-train" class="hidden flex-grow flex flex-col h-screen w-full overflow-hidden bg-rose-50">
+            <header class="flex-none flex items-center justify-between px-4 h-32 border-b border-rose-200 w-full z-10 bg-white">
+                <button onclick="showScreen('welcome')" class="text-[2cqh] text-rose-500 font-semibold font-sans py-3 px-6 rounded-lg hover:bg-rose-100 whitespace-nowrap">
+                    &lt; Return
+                </button>
+                
+                <h2 class="text-4xl font-bold font-sans text-rose-900 truncate mx-2">Train AI</h2>
+                
+                <button id="switch-mode-button" onclick="showTrainMode('mode2')" class="text-[2cqh] text-rose-500 font-semibold font-sans py-3 px-6 rounded-lg hover:bg-rose-100 whitespace-nowrap">Switch modes &gt;</button>
+            </header>
+
+            <main id="screen-train-mode1" class="flex-grow flex flex-col p-4 overflow-hidden gap-4 w-full h-full">
+                <button id="record-button" onclick="toggleRecording()" style="container-type: size;" class="touch-manipulation select-none relative flex-1 min-h-[30vh] flex flex-col justify-center items-center bg-white rounded-xl shadow-lg p-2 text-rose-800 transition-all hover:shadow-xl active:scale-95 w-full border border-rose-100 overflow-hidden">
+                    
+                    <div id="record-icon-container" class="flex-none flex items-center justify-center h-[20cqh] w-[20cqh] mb-2">
+                        <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" class="h-full w-full text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                        <svg id="stop-icon" xmlns="http://www.w3.org/2000/svg" class="h-full w-full text-rose-600 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 6h12v12H6z" />
+                        </svg>
+                    </div>
+                    
+                    <div id="record-container" class="flex flex-col justify-start items-center h-[50cqh] max-h-[50cqh] overflow-hidden w-full px-4">
+                        <p id="record-button-text" class="text-[6cqh] leading-tight font-bold font-sans text-center w-full break-words">
+                            Text to repeat that might get very long and need to be shrunk down to fit inside the box.
+                        </p>
+                        
+                        <p id="record-status-text" class="text-[4cqh] text-rose-600 mt-[2cqh] font-medium shrink-0">
+                            Press to record
+                        </p>
+                    </div>
+
+                    <div class="absolute bottom-[2cqh] right-[2cqh] text-[4cqh] font-sans text-rose-900/60 select-none pointer-events-none">
+                        <span id="stats-block-name">Block A</span>:<span id="stats-done-count">0</span>/<span id="stats-total-count">0</span>
+                    </div>
+
+                </button>
+                
+                <div style="container-type: size;" class="flex-none min-h-[20vh] max-h-[35vh] bg-white rounded-xl shadow-inner p-[5cqh] text-gray-700 overflow-y-auto w-full border border-rose-100">
+                    <p id ="transcription-mode1-label" class="text-rose-900 mb-[2cqh] text-[20cqh] leading-none"> <b>Recognized: </b></p>                    
+                    <p id="transcription-output-mode1" class="text-[36cqh] leading-snug"> Transcription...</p>
+                </div>
+            </main>
+
+            <main id="screen-train-mode2" class="hidden flex-grow flex flex-col p-4 overflow-hidden gap-4 w-full">
+                
+                <div class="flex-1 flex flex-col bg-white rounded-xl shadow-lg p-4 sm:p-6 text-rose-800 overflow-hidden w-full border border-rose-100">
+                    <h3 class="flex-none text-xl font-bold font-sans text-rose-900 mb-4 text-center">Artificial Conversation</h3>
+                    
+                    <div class="flex-none w-full bg-gray-50 border border-gray-200 rounded-xl p-4 mb-4">
+                        <div class="flex gap-3 mb-3 w-full">
+                            <button id="custom-play-btn" 
+                                    class="flex-1 py-4 rounded-lg text-lg font-bold font-sans text-white bg-emerald-500 hover:bg-emerald-600 transition shadow-md flex items-center justify-center gap-2" 
+                                    onclick="triggerPlay()">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                                </svg>
+                                PLAY
+                            </button>
+                            <button id="custom-stop-btn" 
+                                    class="flex-1 py-4 rounded-lg text-lg font-bold font-sans text-white bg-rose-500 hover:bg-rose-600 transition shadow-md flex items-center justify-center gap-2" 
+                                    onclick="triggerStop()">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                </svg>
+                                STOP
+                            </button>
+                        </div>
+                        <div class="bg-white rounded-lg p-2 text-center border border-gray-200">
+                            <span id="time-text" class="block text-lg font-sans font-medium text-gray-700 tabular-nums">00:00 / 00:00</span>
+                        </div>
+                        <audio id="conversation-player" class="hidden" onplay="handleAudioPlay()" ontimeupdate="customTimeUpdate(event)">
+                            <source src="https://placehold.co/audio/F43F5E/FFF/10-seconds-of-silence.mp3" type="audio/mpeg">
+                        </audio>
+                    </div>
+
+                    <div id="script-display" class="flex-grow flex items-center justify-center overflow-y-auto text-center p-2 border-t border-rose-50 mt-2">
+                        <p class="text-2xl sm:text-3xl font-medium text-gray-400">
+                            (Script will appear here as audio plays)
+                        </p>
+                    </div>
+                </div>
+                
+                <div class="flex-none min-h-[20vh] max-h-[35vh] bg-white rounded-xl shadow-inner p-4 text-gray-700 overflow-y-auto w-full border border-rose-100">
+                    <p id ="transcription-mode2-label" class="text-rose-900 mb-1"><b>Recognized: </b></p>
+                    <p id="transcription-output-mode2" class="text-xl leading-relaxed">Transcription...</p>
+                </div>
+            </main>
+        </div>
+        
+        <!-- 
+          SCREEN: Practice the Speech
+        -->
+        <div id="screen-practice" class="hidden flex-grow flex flex-col">
+            <header class="flex items-center p-4 border-b border-rose-200">
+                <button onclick="showScreen('welcome')" class="text-rose-500 font-semibold font-sans py-2 px-4 rounded-lg hover:bg-rose-100">
+                    &lt; Return Back
+                </button>
+                <h2 class="text-2xl font-bold font-sans text-rose-900 mx-auto">Practice Speech</h2>
+            </header>
+            
+            <main class="flex-grow flex flex-col justify-between p-4">
+                <!-- Text to repeat (acts as record button) -->
+                <button id="practice-record-button" onclick="togglePracticeRecording()" class="flex-grow flex flex-col justify-center items-center bg-white rounded-xl shadow-lg p-6 my-4 text-rose-800 transform transition-all hover:shadow-xl active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-400">
+                    <!-- Icon placeholder -->
+                    <div id="practice-record-icon-container" class="mb-4">
+                        <!-- Microphone Icon -->
+                        <svg id="practice-mic-icon" xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                        </svg>
+                        <!-- Stop Icon (hidden by default) -->
+                        <svg id="practice-stop-icon" xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-white hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 6h12v12H6z" />
+                        </svg>
+                    </div>
+                    <p id="practice-record-button-text" class="text-3xl font-semibold font-sans">Loading practice phrase...</p>
+                    <p id="practice-record-status-text" class="text-lg text-rose-600 mt-2">Press to record</p>
+                </button>
+                
+                <!-- Transcription display area (with swipe/tap interactions) -->
+                <div id="practice-transcription-container" class="h-1/3 bg-white rounded-xl shadow-inner text-gray-700 overflow-y-auto">
+                    <!-- This div shows the text. It's replaced by the textarea on tap. -->
+                    <div id="practice-transcription-display" class="p-4 text-xl h-full">
+                        <p class="text-gray-500">Transcription will appear here...</p>
+                        <small class="text-gray-400 block mt-2">Tap to edit, swipe up to accept, swipe down to discard.</small>
+                    </div>
+                    <!-- This textarea is for editing. It's hidden by default. -->
+                    <textarea id="practice-transcription-input" class="hidden w-full h-full text-xl p-4 bg-rose-50 border-0 focus:ring-2 focus:ring-rose-500 rounded-xl" onblur="saveTranscriptionEdit()"></textarea>
+                </div>
+
+                <!-- Acoustic Analysis display area -->
+                <div id="practice-analysis-output" class="h-1/4 bg-white rounded-xl shadow-inner p-4 text-gray-700 overflow-y-auto mt-4">
+                    <h4 class="text-lg font-semibold font-sans text-rose-800 mb-2">Acoustic Analysis</h4>
+                    <p class="text-gray-500">Acoustic analysis (spectral flatness, energy...) will appear here.</p>
+                </div>
+            </main>
+        </div>
+
+        <!-- 
+          SCREEN: Inference (NEW IMPLEMENTATION)
+        -->
+        <div id="screen-inference" class="hidden flex-grow flex flex-col">
+            <!-- Header -->
+            <header class="flex items-center justify-between p-4 border-b border-rose-200 w-full">
+                <button onclick="showScreen('welcome')" class="text-rose-500 font-semibold font-sans py-2 px-4 rounded-lg hover:bg-rose-100">
+                    &lt; Return Back
+                </button>
+                <h2 class="text-2xl font-bold font-sans text-rose-900">Transcribe My Speech</h2>
+                <button onclick="showModal('Settings', 'Settings options will go here.')" class="text-rose-500 font-semibold font-sans py-2 px-4 rounded-lg hover:bg-rose-100">
+                    Settings
+                </button>
+            </header>
+            
+            <!-- User Info Block -->
+            <div class="p-4 bg-rose-100 border-b border-rose-200">
+                <p class="text-center text-rose-800 font-semibold font-sans">User: John Doe</p>
+                <p class="text-center text-sm text-rose-600">Biographic details placeholder</p>
+            </div>
+
+            <!-- Main Content Area -->
+            <main class="flex-grow flex flex-col justify-between p-4">
+                <!-- Transcription Block (Swipeable) -->
+                <div id="inference-transcription-container" class="flex-grow bg-white rounded-xl shadow-inner p-4 text-gray-800 overflow-y-auto mb-4 border-2 border-dashed border-rose-200 transition-all">
+                    <div id="inference-recording-indicator" class="hidden text-center mb-2">
+                        <span class="text-lg font-bold font-sans text-rose-500 animate-pulse">RECORDING...</span>
+                    </div>
+                    <div id="inference-conversation-display" class="text-2xl space-y-3">
+                        <p class="text-gray-500 text-xl text-center">Swipe up or down on this area to start recording.</p>
+                    </div>
+                </div>
+
+                <!-- Manual Input Block -->
+                <div class="h-1/4 mb-4">
+                    <textarea id="inference-manual-input" class="w-full h-full p-3 bg-white rounded-xl shadow-inner border border-rose-200 focus:ring-2 focus:ring-rose-400 focus:outline-none" placeholder="Or write the message manually..."></textarea>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="clearCurrentTranscription()" class="bg-rose-200 text-rose-800 font-semibold font-sans p-3 rounded-lg shadow active:scale-95 hover:bg-rose-300">
+                        Anulovat tento přepis
+                    </button>
+                    <button onclick="clearAllConversation()" class="bg-rose-200 text-rose-800 font-semibold font-sans p-3 rounded-lg shadow active:scale-95 hover:bg-rose-300">
+                        Anulovat celou konverzaci
+                    </button>
+                    <button onclick="requestTTS()" class="bg-rose-500 text-white font-semibold font-sans p-3 rounded-lg shadow active:scale-95 hover:bg-rose-600">
+                        Říct nahlas
+                    </button>
+                </div>
+            </main>
+        </div>
+
+    </div>
+
+    <!-- Modal for Word Alternatives -->
+    <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <!-- Overlay -->
+        <div class="modal-overlay fixed inset-0 bg-black opacity-50" onclick="closeModal()"></div>
+        
+        <!-- Content -->
+        <div class="modal-content bg-white w-full max-w-sm p-6 rounded-xl shadow-2xl z-10">
+            <h3 id="modal-title" class="text-2xl font-bold font-sans text-rose-900 mb-4">Modal Title</h3>
+            <div id="modal-body" class="text-gray-700">
+                <p>Modal content goes here.</p>
+            </div>
+            <button onclick="closeModal()" class="w-full mt-6 bg-rose-500 text-white font-semibold font-sans py-3 px-4 rounded-lg shadow hover:bg-rose-600 active:scale-95">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let isRecording = false;
+        let isPracticeRecording = false;
+        let isInferenceRecording = false; // State for inference screen
+        let isAudioBusy = false; // New state to prevent race conditions
+        let devMode = false;
+
+        // --- WebSocket ---
+        const WS_URL = "wss://assitive-asr-czech.onrender.com/";
+        let webSocket = null;
+        let wsClientId = null; // Our client ID from the server
+
+        // --- AudioContext ---
+        let audioContext;
+        let mediaStream;
+        let scriptProcessor;
+        let audioChunkCounter = 0;
+        const AUDIO_BUFFER_SIZE = 4096; // Buffer size for audio processing
+        let currentRecordingContext = null; // <-- NEW: To track which screen is recording
+
+        // --- New Chunking Logic ---
+        let audioAccumulator = []; // To store small audio buffers
+        let accumulatedSamples = 0; // To track samples collected
+        const CHUNK_DURATION_SECONDS = 3;
+        let CHUNK_SAMPLE_SIZE = 0; // To be calculated on audio start (sampleRate * seconds)
+
+        // --- MOCK SCRIPT (for Train AI - Mode 2) ---
+        // This is now only used to check time, server sends text
+        const mockScript = [
+            { time: 2, text: "Hey, how are you doing?" },
+            { time: 5, text: "That's great to hear! I'm planning a trip." },
+            { time: 8, text: "I'm thinking of going to the mountains." }
+        ];
+        let currentScriptLine = 0;
+
+        // --- MOCK PRACTICE PHRASES (for Practice Screen) ---
+        let currentPracticeTranscription = "";
+
+        // --- INFERENCE SCREEN STATE ---
+        let inferenceConversation = []; // Array of strings
+
+        // --- WebSocket ---
+        function connectWebSocket() {
+            console.log(`Connecting to WebSocket at ${WS_URL}...`);
+            webSocket = new WebSocket(WS_URL);
+
+            webSocket.onopen = () => {
+                console.log("WebSocket connected!");
+                // Register this client
+                sendWebSocketMessage({
+                    action: "register_client",
+                    role: "client",
+                    client_id: wsClientId
+                });
+            };
+
+            webSocket.onmessage = (event) => {
+                try {
+                    const msg = JSON.parse(event.data);
+                    handleWebSocketMessage(msg);
+                } catch (e) {
+                    console.error("Error parsing message:", e, event.data);
+                }
+            };
+
+            webSocket.onclose = () => {
+                console.log("WebSocket disconnected. Retrying in 3 seconds...");
+                webSocket = null;
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            webSocket.onerror = (err) => {
+                console.error("WebSocket error:", err);
+            };
+        }
+
+        function sendWebSocketMessage(payload) {
+            if (webSocket && webSocket.readyState === WebSocket.OPEN) {
+                webSocket.send(JSON.stringify(payload));
+            } else {
+                console.error("WebSocket not connected. Message not sent:", payload);
+            }
+        }
+
+        // --- Screen Navigation ---
+        function showScreen(screenId) {
+            const screens = document.querySelectorAll('#app-container > div[id^="screen-"]');
+            
+            screens.forEach(screen => {
+                screen.classList.add('hidden');
+                screen.classList.remove('flex-grow', 'flex', 'flex-col');
+            });
+            
+            const targetScreen = document.getElementById('screen-' + screenId);
+            if (targetScreen) {
+                targetScreen.classList.remove('hidden');
+                targetScreen.classList.add('flex-grow', 'flex', 'flex-col');
+                
+                if (screenId == 'train'){
+                    showTrainMode('mode1')
+                }
+
+                if (screenId === 'practice') {
+                    // Load the first practice phrase when screen is shown
+                    loadNextPracticePhrase();
+                    resetPracticeScreen();
+                }
+                if (screenId === 'inference') {
+                    // Initialize inference screen
+                    renderInferenceTranscription();
+                }
+            }
+        }
+
+        // --- Train AI Logic ---
+
+        // Logic to switch between training modes
+        function showTrainMode(modeId) {
+            stopAudioCapture();
+            const trainModes = document.querySelectorAll('#screen-train > main[id^="screen-train-mode"]');
+            const switchModeButton = document.getElementById('switch-mode-button');
+
+            // Hide all train modes
+            trainModes.forEach(mode => {
+                mode.classList.add('hidden');
+                mode.classList.remove('flex-grow', 'flex', 'flex-col', 'justify-between');
+            });
+
+            // Show the target train mode
+            const targetMode = document.getElementById('screen-train-' + modeId);
+            if (targetMode) {
+                targetMode.classList.remove('hidden');
+                targetMode.classList.add('flex-grow', 'flex', 'flex-col', 'justify-between');
+            }
+            
+            // Update the switch button
+            if (modeId === 'mode1') {
+                switchModeButton.textContent = 'Switch modes >';
+                switchModeButton.onclick = () => showTrainMode('mode2');
+
+                // Ask for data
+                sendWebSocketMessage({
+                    action: "load_training_text",
+                    client_id: wsClientId
+                });
+
+            } else {
+                switchModeButton.textContent = '< Switch modes';
+                switchModeButton.onclick = () => showTrainMode('mode1');
+                
+                // Reset script for mode 2 when shown
+                currentScriptLine = 0;
+                document.getElementById('script-display').innerHTML = `<p class="text-2xl font-semibold font-sans text-gray-500">(Script will appear here as audio plays)</p>`;
+                document.getElementById('transcription-output-mode2').textContent = "Transcription...";
+                document.getElementById('conversation-player').currentTime = 0;
+
+                // Ask for the audio
+                sendWebSocketMessage({
+                    action: "load_conversation_audio",
+                    client_id: wsClientId
+                });
+            }
+        }
+
+        // Logic to toggle recording state (for Train AI - Mode 1)
+
+        let isRecordingThrottled = false;
+
+        function toggleRecording() {
+            // freeze after the first click
+            if (isRecordingThrottled) {
+                console.log("Click ignored: Button is on cooldown.");
+                return; 
+            }
+            isRecordingThrottled = true;
+            setTimeout(() => {
+                isRecordingThrottled = false;
+            }, 500);
+
+            // process further
+            if (isAudioBusy) { // <-- Add guard
+                console.log("Audio is busy. Ignoring toggle.");
+                return;
+            }
+
+            const recordButton = document.getElementById('record-button');
+            const buttonText = document.getElementById('record-button-text');
+            const statusText = document.getElementById('record-status-text');
+            const micIcon = document.getElementById('mic-icon');
+            const stopIcon = document.getElementById('stop-icon');
+            const transcriptionOutput = document.getElementById('transcription-output-mode1');
+
+            isRecording = !isRecording;
+
+            if (isRecording) {
+                // Start recording
+                recordButton.classList.add('bg-rose-500', 'record-active');
+                recordButton.classList.remove('bg-white');
+                buttonText.classList.add('text-white');
+                statusText.textContent = "Recording... Press to stop";
+                statusText.classList.add('text-rose-100');
+                statusText.classList.remove('text-rose-600');
+                
+                micIcon.classList.add('hidden');
+                stopIcon.classList.remove('hidden');
+                
+                // Start sending audio
+                console.log("Started recording (Train AI Mode 1)...");
+                
+                isAudioBusy = true; // Set busy flag
+                startAudioCapture("train_mode1").finally(() => {
+                    isAudioBusy = false; // Clear flag when async start is done
+                });
+                transcriptionOutput.textContent = "Listening..."; // Reset text
+
+            } else {
+                // Stop recording
+                recordButton.classList.remove('bg-rose-500', 'record-active');
+                recordButton.classList.add('bg-white');
+                buttonText.classList.remove('text-white');
+                statusText.textContent = "Press to record";
+                statusText.classList.remove('text-rose-100');
+                statusText.classList.add('text-rose-600');
+
+                micIcon.classList.remove('hidden');
+                stopIcon.classList.add('hidden');
+
+                // Stop sending audio
+                console.log("Stopped recording (Train AI Mode 1).");
+                
+                isAudioBusy = true; // Set busy flag
+                const btnText = document.getElementById('record-button-text');
+                stopAudioCapture();
+                sendWebSocketMessage({
+                    action: "save_the_audio",
+                    client_id: wsClientId,
+                    text: btnText.textContent,
+                    save: !devMode
+                });
+                sendWebSocketMessage({
+                    action: "load_training_text",
+                    client_id: wsClientId
+                });
+                isAudioBusy = false; // Clear flag (stop is synchronous)
+            }
+        }
+
+        // --- Mode 2: Audio Player Logic ---
+        function handleAudioPlay() {
+            const player = document.getElementById('conversation-player');
+            
+            // Safety check
+            if (!player) return;
+
+            console.log("Audio started playing. Notifying server...");
+            
+            // Reset script
+            currentScriptLine = 0;
+            
+            // Start recording
+            startAudioCapture("train_mode2").finally(() => {
+                isAudioBusy = false; 
+            });
+
+            // --- NEW LOGIC START ---
+
+            // Centralized cleanup function to remove all listeners
+            // This ensures we don't have leftover listeners watching for events after the session stops
+            const removeListeners = () => {
+                player.removeEventListener('ended', handleEnded);
+                player.removeEventListener('pause', handlePause);
+
+                // Stop sending script lines
+                sendWebSocketMessage({
+                    action: "select_vocabulary",
+                    client_id: wsClientId,
+                    argument: "default"
+                });
+            };
+
+            // 1. Existing Ended Handler
+            const handleEnded = () => {
+                console.log("Audio ended naturally.");
+                stopAudioCapture();
+                removeListeners(); 
+            };
+
+            // 2. New Pause Handler (Acts as a full STOP)
+            const handlePause = () => {
+                // Check if the video is actually ended (some browsers fire pause on end)
+                // If it ended, let handleEnded take care of it to avoid double execution
+                if (player.ended) return; 
+
+                console.log("Audio paused. Stopping capture and resetting.");
+                stopAudioCapture();
+                
+                // Reset to beginning
+                player.currentTime = 0;
+                
+                removeListeners();
+            };
+
+            // Attach both listeners
+            player.addEventListener('ended', handleEnded);
+            player.addEventListener('pause', handlePause);
+
+            // --- NEW LOGIC END ---
+
+            // Send message to server
+            sendWebSocketMessage({
+                action: "audio_play_started",
+                client_id: wsClientId
+            });
+        }
+
+        function handleAudioTimeUpdate(event) {
+            const currentTime = event.target.currentTime;
+            
+            // This just checks time, server will send messages
+            if (currentScriptLine < mockScript.length && currentTime >= mockScript[currentScriptLine].time) {
+                // Note: We don't call mockWebSocketReceive anymore.
+                // The server will send 'script_line' and 'transcription' messages.
+                currentScriptLine++;
+            }
+        }
+
+        // --- Practice Screen Logic ---
+
+
+        async function loadNextPracticePhrase() {
+            const btnText = document.getElementById('practice-record-button-text');
+            btnText.textContent = "Loading phrase...";
+
+            // Send ID to server (Server MUST send this back)
+            sendWebSocketMessage({
+                action: 'load_practice_phrase',
+                client_id: wsClientId
+            });
+
+            setTimeout(() => {
+                if(btnText.textContent === "Loading phrase..."){
+                    new Error("Server timed out")
+                    btnText.textContent = "Error loading the phrase"
+                }
+            }, 5000);
+
+        }
+
+        function resetPracticeScreen() {
+            // Reset transcription
+            currentPracticeTranscription = "";
+            const transcriptionDisplay = document.getElementById('practice-transcription-display');
+            transcriptionDisplay.innerHTML = `<p class="text-gray-500">Transcription will appear here...</p><small class="text-gray-400 block mt-2">Tap to edit, swipe up to accept, swipe down to discard.</small>`;
+            transcriptionDisplay.classList.remove('hidden');
+
+            // Hide editor
+            const transcriptionInput = document.getElementById('practice-transcription-input');
+            transcriptionInput.classList.add('hidden');
+            transcriptionInput.value = "";
+            
+            // Reset analysis
+            document.getElementById('practice-analysis-output').innerHTML = `<h4 class="text-lg font-semibold font-sans text-rose-800 mb-2">Acoustic Analysis</h4><p class="text-gray-500">Acoustic analysis (spectral flatness, energy...) will appear here.</p>`;
+            
+            // Reset button state (if recording)
+            if (isPracticeRecording) {
+                togglePracticeRecording();
+            }
+        }
+
+        function togglePracticeRecording() {
+            if (isAudioBusy) { // <-- Add guard
+                console.log("Audio is busy. Ignoring toggle.");
+                return;
+            }
+
+            const recordButton = document.getElementById('practice-record-button');
+            const statusText = document.getElementById('practice-record-status-text');
+            const micIcon = document.getElementById('practice-mic-icon');
+            const stopIcon = document.getElementById('practice-stop-icon');
+            const transcriptionDisplay = document.getElementById('practice-transcription-display');
+
+            isPracticeRecording = !isPracticeRecording;
+
+            if (isPracticeRecording) {
+                // Start recording
+                recordButton.classList.add('bg-rose-500', 'record-active');
+                recordButton.classList.remove('bg-white');
+                statusText.textContent = "Recording... Press to stop";
+                statusText.classList.add('text-rose-100');
+                statusText.classList.remove('text-rose-600');
+                
+                // Start sending audio
+                console.log("Started recording (Practice)...");
+                
+                isAudioBusy = true; // Set busy flag
+                startAudioCapture("practice").finally(() => {
+                    isAudioBusy = false; // Clear flag when async start is done
+                });
+                transcriptionDisplay.innerHTML = `<p class="text-gray-500">Listening...</p>`;
+
+            } else {
+                // Stop recording
+                recordButton.classList.remove('bg-rose-500', 'record-active');
+                recordButton.classList.add('bg-white');
+                statusText.textContent = "Press to record";
+                statusText.classList.remove('text-rose-100');
+                statusText.classList.add('text-rose-600');
+
+                micIcon.classList.remove('hidden');
+                stopIcon.classList.add('hidden');
+
+                // Stop sending audio
+                console.log("Stopped recording (Practice).");
+                
+                isAudioBusy = true; // Set busy flag
+                stopAudioCapture();
+                // Save the phrase
+                const btnText = document.getElementById('practice-record-button-text');
+                sendWebSocketMessage({
+                    action: "save_the_audio",
+                    client_id: wsClientId,
+                    text: btnText.textContent,
+                    save: !devMode
+                });
+                isAudioBusy = false; // Clear flag (stop is synchronous)
+            }
+        }
+
+        // --- Practice Screen - Swipe/Tap Listeners ---
+        let touchStartY = 0;
+        let touchEndY = 0;
+        let isDragging = false;
+
+        function initSwipeListeners() {
+            // ... (for Practice screen)
+            const transcriptionContainer = document.getElementById('practice-transcription-container');
+            
+            transcriptionContainer.addEventListener('touchstart', (e) => {
+                touchStartY = e.touches[0].clientY;
+                isDragging = false;
+            }, { passive: true });
+            
+            transcriptionContainer.addEventListener('touchmove', (e) => {
+                isDragging = true;
+                touchEndY = e.touches[0].clientY;
+            }, { passive: true });
+
+            transcriptionContainer.addEventListener('touchend', (e) => {
+                if (!isDragging) {
+                    // If not dragging, it's a tap
+                    handleTranscriptionTap();
+                    return;
+                }
+
+                const swipeDistance = touchStartY - touchEndY;
+
+                if (swipeDistance > 75) { // Swipe Up (threshold of 75px)
+                    handleTranscriptionSwipe('up');
+                } else if (swipeDistance < -75) { // Swipe Down
+                    handleTranscriptionSwipe('down');
+                }
+                
+                // Reset values
+                touchStartY = 0;
+                touchEndY = 0;
+                isDragging = false;
+            });
+        }
+
+        function handleTranscriptionTap() {
+            console.log("Transcription tapped for edit.");
+            const display = document.getElementById('practice-transcription-display');
+            const input = document.getElementById('practice-transcription-input');
+            
+            display.classList.add('hidden');
+            input.classList.remove('hidden');
+            input.value = currentPracticeTranscription;
+            input.focus();
+        }
+
+        function saveTranscriptionEdit() {
+            console.log("Transcription edit saved (on blur).");
+            const display = document.getElementById('practice-transcription-display');
+            const input = document.getElementById('practice-transcription-input');
+
+            currentPracticeTranscription = input.value;
+            display.innerHTML = `<p>${currentPracticeTranscription || "..."}</p><small class="text-gray-400 block mt-2">Tap to edit, swipe up, swipe down.</small>`;
+            
+            display.classList.remove('hidden');
+            input.classList.add('hidden');
+        }
+
+        function handleTranscriptionSwipe(direction) {
+            if (direction === 'up') {
+                // Swipe Up: Correct
+                console.log("Swipe Up: Submitting transcription as correct:", currentPracticeTranscription);
+                // Send data to server
+                sendWebSocketMessage({
+                    action: 'practice_feedback',
+                    status: 'correct',
+                    client_id: wsClientId,
+                    phrase: document.getElementById('practice-record-button-text').textContent,
+                    transcription: currentPracticeTranscription
+                });
+                
+            } else {
+                // Swipe Down: Give-up
+                console.log("Swipe Down: Discarding transcription (give-up).");
+                // Send data to server
+                sendWebSocketMessage({
+                    action: 'practice_feedback',
+                    status: 'discard',
+                    client_id: wsClientId,
+                    phrase: document.getElementById('practice-record-button-text').textContent
+                });
+            }
+            
+            // Load next phrase and reset
+            loadNextPracticePhrase();
+            resetPracticeScreen();
+        }
+
+        // --- Inference Screen Logic ---
+
+        let inferenceTouchStartY = 0;
+        // let inferenceTouchEnded = true; // <-- REMOVED this complex flag
+
+        function initInferenceSwipeListeners() {
+            const transcriptionContainer = document.getElementById('inference-transcription-container');
+
+            transcriptionContainer.addEventListener('touchstart', (e) => {
+                inferenceTouchStartY = e.touches[0].clientY;
+            }, { passive: true });
+
+            // REMOVED the problematic 'touchmove' listener that caused the race condition
+            
+            transcriptionContainer.addEventListener('touchend', (e) => {
+                if (inferenceTouchStartY === 0) return; // Abort if no start Y
+
+                const touchEndY = e.changedTouches[0].clientY;
+                const swipeDistance = inferenceTouchStartY - touchEndY; // Positive = up
+
+                // Check for a swipe of significant distance (e.g., 50px up or down)
+                // This now fires only ONCE at the end of the swipe.
+                if (Math.abs(swipeDistance) > 50) {
+                    toggleInferenceRecording();
+                }
+                
+                inferenceTouchStartY = 0; // Reset start position
+            });
+        }
+
+        function toggleInferenceRecording() {
+            if (isAudioBusy) { // <-- Add guard
+                console.log("Audio is busy. Ignoring toggle.");
+                return;
+            }
+
+            isInferenceRecording = !isInferenceRecording;
+            const container = document.getElementById('inference-transcription-container');
+            const indicator = document.getElementById('inference-recording-indicator');
+
+            if (isInferenceRecording) {
+                // Start recording
+                container.classList.add('inference-record-active');
+                indicator.classList.remove('hidden');
+
+                // Send start recording message via WebSocket
+                console.log("Started recording (Inference)...");
+                
+                // --- NEW ---
+                // Add a placeholder for the new line we are about to record
+                inferenceConversation.push("...");
+                renderInferenceTranscription();
+                // ---
+                
+                isAudioBusy = true; // Set busy flag
+                startAudioCapture("inference").finally(() => {
+                    isAudioBusy = false; // Clear flag when async start is done
+                });
+
+            } else {
+                // Stop recording
+                container.classList.remove('inference-record-active');
+                indicator.classList.add('hidden');
+                
+                // Send stop recording message via WebSocket
+                console.log("Stopped recording (Inference).");
+                
+                isAudioBusy = true; // Set busy flag
+                stopAudioCapture();
+                isAudioBusy = false; // Clear flag (stop is synchronous)
+            }
+        }
+
+        function renderInferenceTranscription() {
+            const display = document.getElementById('inference-conversation-display');
+            if (inferenceConversation.length === 0) {
+                display.innerHTML = `<p class="text-gray-500 text-xl text-center">Swipe up or down on this area to start recording.</p>`;
+                return;
+            }
+
+            display.innerHTML = inferenceConversation.map(line => {
+                // --- NEW ---
+                // Render the placeholder as "Listening..."
+                if (line === "...") {
+                    return `<p class="text-gray-500 animate-pulse">Listening...</p>`;
+                }
+                // ---
+                
+                // Split line into words and wrap each in a tappable span
+                const words = line.split(' ').map(word =>
+                    `<span class="tappable-word" onclick="getWordAlternatives('${word}')">${word}</span>`
+                ).join(' ');
+                
+                return `<p>${words}</p>`;
+            }).join('');
+            
+            // Auto-scroll to bottom
+            const container = document.getElementById('inference-transcription-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function getWordAlternatives(word) {
+            console.log(`Requesting alternatives for: ${word}`);
+            // Send request to server via WebSocket
+            sendWebSocketMessage({
+                action: "request_word_alternatives",
+                client_id: wsClientId,
+                word: word
+            });
+            
+            // Show modal with a loading state
+            showModal(`Alternatives for "${word}"`, `<p>Loading alternatives...</p>`);
+        }
+
+        function selectWordAlternative(buttonElement, originalWord) {
+            // This is a placeholder function.
+            // In a real app, you'd find the word in `inferenceConversation` and replace it.
+            console.log(`Selected alternative "${buttonElement.textContent}" for "${originalWord}"`);
+            closeModal();
+            
+            // Simple (and imperfect) mock replacement of the last occurrence
+            if (inferenceConversation.length > 0) {
+                let lastLine = inferenceConversation.pop();
+                // This regex replaces the last occurrence of the word.
+                const regex = new RegExp(`(?!.*${originalWord})${originalWord}`);
+                lastLine = lastLine.replace(regex, buttonElement.textContent);
+                inferenceConversation.push(lastLine);
+                renderInferenceTranscription();
+            }
+        }
+
+        function clearCurrentTranscription() {
+            if (inferenceConversation.length > 0) {
+                inferenceConversation.pop(); // Remove the last line
+                renderInferenceTranscription();
+                console.log("Cleared last transcription.");
+            }
+        }
+
+        function clearAllConversation() {
+            inferenceConversation = []; // Clear the whole array
+            renderInferenceTranscription();
+            console.log("Cleared all conversation.");
+        }
+
+        function requestTTS() {
+            const lastLine = inferenceConversation[inferenceConversation.length - 1];
+            if (lastLine) {
+                console.log(`Requesting TTS for: "${lastLine}"`);
+                // Send TTS request to server
+                sendWebSocketMessage({
+                    client_id: wsClientId,
+                    action: "request_tts",
+                    text: lastLine
+                });
+                showModal("Say Aloud", `(Requesting audio for: "${lastLine}")...`);
+            } else {
+                console.log("No text to say aloud.");
+                showModal("Say Aloud", "There is no text to say aloud.");
+            }
+        }
+
+        // --- Modal ---
+        function showModal(title, contentHtml) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-body').innerHTML = contentHtml;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+        }
+
+        // --- Real-time Audio Processing ---
+        async function startAudioCapture(context) {
+            try {
+                // 1. Get user media (microphone access)
+                // THIS IS THE FIX: Assign the live stream to our mediaStream variable
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        sampleRate: 48000, // Request specific sample rate
+                        echoCancellation: true
+                    }
+                });
+                
+                // 2. Create AudioContext
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: 48000 // Match common device sample rate
+                });
+                
+                // --- ADDING THIS LOG to verify ---
+                console.log("ACTUAL AudioContext sample rate:", audioContext.sampleRate);
+                if (audioContext.sampleRate !== 48000) {
+                    console.warn("Could not get 48kHz, be sure server knows the actual rate!");
+                }
+                // ---
+                
+                const source = audioContext.createMediaStreamSource(mediaStream);
+                
+                // 3. Create ScriptProcessor
+                scriptProcessor = audioContext.createScriptProcessor(AUDIO_BUFFER_SIZE, 1, 1);
+                
+                // 4. Set process handler
+                scriptProcessor.onaudioprocess = handleAudioProcess;
+                
+                // 5. Connect the nodes
+                source.connect(scriptProcessor);
+                scriptProcessor.connect(audioContext.destination);
+                
+                // 6. Notify server of new context
+                sendWebSocketMessage({
+                    action: "select_vocabulary",
+                    client_id: wsClientId,
+                    argument: context
+                });
+                
+                // --- 7. Store context for chunking logic ---
+                currentRecordingContext = context;
+
+                // --- Reset Chunking State ---
+                console.log(`Audio capture started. Context: ${context}`);
+                audioChunkCounter = 0; // Reset chunk counter
+                audioAccumulator = []; // Clear accumulator
+                accumulatedSamples = 0; // Reset sample count
+                CHUNK_SAMPLE_SIZE = audioContext.sampleRate * CHUNK_DURATION_SECONDS; // e.g., 48000 * 3 = 144000
+                console.log(`Chunking audio into ${CHUNK_DURATION_SECONDS}-second blocks (${CHUNK_SAMPLE_SIZE} samples).`);
+
+
+            } catch (err) {
+                console.error("Error starting audio capture:", err);
+                showModal("Audio Error", "Could not access microphone. Please check permissions.");
+            }
+        }
+
+        function stopAudioCapture() {
+            if (scriptProcessor) {
+                scriptProcessor.disconnect();
+                scriptProcessor.onaudioprocess = null;
+                scriptProcessor = null;
+            }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+            
+            // --- Send any remaining/accumulated audio ---
+            if (accumulatedSamples > 0) {
+                console.log(`Sending final accumulated chunk (${accumulatedSamples} samples) for context: ${currentRecordingContext}.`);
+                sendAccumulatedAudio();
+            }
+
+            if (audioContext) {
+                audioContext.close();
+            }
+            setTimeout(() =>{
+                sendWebSocketMessage({ action: "clear_cumulators", client_id: wsClientId });
+            }, 500)
+            
+            console.log("Audio capture stopped.");
+            currentRecordingContext = null; // <-- NEW: Reset context
+        }
+
+        //
+        // --- *** START OF CRITICAL FIXES *** ---
+        //
+
+        function handleAudioProcess(e) {
+            // Get the raw PCM data (Float32Array)
+            const pcmData = e.inputBuffer.getChannelData(0);
+            
+            // ---
+            // FIX 1: Create a *copy* of the buffer using .slice()
+            // This prevents the "noise" bug from buffer referencing.
+            // ---
+            audioAccumulator.push(pcmData.slice());
+            accumulatedSamples += pcmData.length;
+            
+            // ---
+            // FIX 2: Chunk for ALL modes.
+            // This fixes the "message too big" WebSocket error for 'practice'
+            // and 'inference' modes.
+            // ---
+            if (accumulatedSamples >= CHUNK_SAMPLE_SIZE) {
+                sendAccumulatedAudio();
+            }
+        }
+
+        /**
+        * Combines accumulated audio chunks and sends them over WebSocket
+        * using an efficient ArrayBuffer preparation method.
+        */
+        function sendAccumulatedAudio() {
+            if (!webSocket || webSocket.readyState !== WebSocket.OPEN) {
+                console.error("WebSocket not open. Cannot send audio chunk.");
+                // Clear accumulator to prevent stale data
+                audioAccumulator = [];
+                accumulatedSamples = 0;
+                return;
+            }
+
+            // Don't send empty chunks
+            if (accumulatedSamples === 0) {
+                return;
+            }
+
+            // 1. Combine all buffers in the accumulator into one large Float32Array
+            const largeFloatArray = new Float32Array(accumulatedSamples);
+            let offset = 0;
+            for (const buffer of audioAccumulator) {
+                largeFloatArray.set(buffer, offset);
+                offset += buffer.length;
+            }
+
+            // 2. Create a single ArrayBuffer to hold the counter and the audio data
+            const combinedBuffer = new ArrayBuffer(4 + largeFloatArray.byteLength);
+
+            // 3. Use a DataView to write the counter (as a 32-bit unsigned integer)
+            const view = new DataView(combinedBuffer);
+            view.setUint32(0, audioChunkCounter++, true); // true for little-endian
+
+            // 4. Create a Float32Array view that starts *after* the counter (at byte 4)
+            //    and copy the audio data directly into it.
+            new Float32Array(combinedBuffer, 4).set(largeFloatArray);
+
+            // 5. Send the combined buffer
+            webSocket.send(combinedBuffer);
+
+            // Log with (audioChunkCounter - 1) because it was just incremented
+            console.log(`Sent audio chunk #${audioChunkCounter - 1} (${accumulatedSamples} samples / ${combinedBuffer.byteLength} bytes).`);
+
+            // 6. Reset accumulator
+            audioAccumulator = [];
+            accumulatedSamples = 0;
+            // audioChunkCounter was already incremented in step 3
+        }
+
+
+        // --- WebSocket Message Handler (Replaces Mock) ---
+        function handleWebSocketMessage(msg) {
+            console.log("WS Message Received:", msg);
+
+            if (msg.action === 'session_id') {
+                wsClientId = msg.id;
+                // Register client's name so that data can be loaded
+                sendWebSocketMessage({
+                    action: "set_client_name",
+                    client_id: wsClientId,
+                    client_name: window.location.pathname.replace("/","")
+                });
+                console.log(`Registered with server. Client ID: ${wsClientId}`);
+            }
+            
+            else if (msg.action === 'script_line') {
+                // ... (for Train AI Mode 2)
+                const scriptDisplay = document.getElementById('script-display');
+                scriptDisplay.innerHTML = `<b>Repeat:</b><p class="text-3xl font-semibold font-sans text-rose-700 animate-pulse">${msg.text}</p>`;
+                setTimeout(() =>{
+                    sendWebSocketMessage({
+                        action: "save_the_audio",
+                        client_id: wsClientId,
+                        text: scriptDisplay.textContent,
+                        save: !devMode
+                    });
+                    scriptDisplay.innerHTML = `<b>Repeat:</b> Nothing to repeat`
+                }, msg.send_after)
+                // Clear the transcription
+                document.getElementById("transcription-output-mode2").innerHTML = ""
+            }
+
+            else if (msg.action === 'training_text_line') {
+                const btnText = document.getElementById('record-button-text');
+                btnText.textContent = msg.text;
+                fitTextToContainer();
+
+                // Grab the elements
+                const statsBlockName = document.getElementById("stats-block-name");
+                const statsDoneCount = document.getElementById("stats-done-count");
+                const statsTotalCount = document.getElementById("stats-total-count");
+
+                // 1. Get the current (previous) block name BEFORE we update it
+                const previousBlockName = statsBlockName.textContent.trim();
+
+                // 2. Determine if we should play the animation
+                const isNewBlock = previousBlockName && previousBlockName !== msg.block_name; // Exists and changed
+                const isNotBlockA = previousBlockName !== "Block A";
+                const isZeroFinished = parseInt(msg.finished_lines, 10) === 0;
+                
+                if (isNewBlock && isNotBlockA && isZeroFinished) {
+                    showNewBlockAnimation(msg.block_name);
+                }
+
+                // 3. Update the UI with the new incoming data
+                statsBlockName.textContent = msg.block_name;
+                statsDoneCount.textContent = msg.finished_lines;
+                statsTotalCount.textContent = msg.original_block_lines;
+            }
+            
+            else if (msg.action === 'practice_phrase') {
+                const btnText = document.getElementById('practice-record-button-text');
+                btnText.textContent = msg.phrase;
+            }
+            
+            else if (msg.action === 'transcription') {
+                let context = msg.context;
+                const text = msg.text;
+
+                if (context === 'default' || !context) {
+                    if (currentRecordingContext) {
+                        context = currentRecordingContext;
+                        console.log(`Server context was '${msg.context}', inferred client context: ${context}`);
+                    } else {
+                        console.error("Received transcription with no/default context, and no recording is active. Ignoring.");
+                        return; // Can't place the text anywhere.
+                    }
+                }
+
+                if (context === 'train_mode1') {
+                    // --- FIX 3: Append transcription for chunking ---
+                    const transcriptionOutput = document.getElementById('transcription-output-mode1');
+                    transcriptionOutput.textContent = text + " ";
+                    /**if (transcriptionOutput.textContent === "Listening...") {
+                        transcriptionOutput.textContent = text + " "; // Start new
+                    } else {
+                        transcriptionOutput.textContent += text + " "; // Append
+                    }*/
+                }
+                else if (context === 'train_mode2') {
+                    const transcriptionOutput = document.getElementById('transcription-output-mode2');
+                    // This mode also receives chunks, so append
+                    transcriptionOutput.innerHTML = `<p>${text}</p>`;
+                    /**if (transcriptionOutput.textContent === "Transcription...") {
+                        transcriptionOutput.innerHTML = `<p>${text}</p>`;
+                    } else {
+                        transcriptionOutput.innerHTML += `<p>${text}</p>`;
+                    }*/
+                }
+                else if (context === 'practice') {
+                    // --- UPDATED LOGIC ---
+                    const transcriptionDisplay = document.getElementById('practice-transcription-display');
+                    
+                    // Check if the current text is the placeholder
+                    if (currentPracticeTranscription === "" || transcriptionDisplay.innerHTML.includes("Listening...")) {
+                        currentPracticeTranscription = text + " "; // Start new
+                    } else {
+                        currentPracticeTranscription += text + " "; // Append
+                    }
+                    
+                    transcriptionDisplay.innerHTML = `<p>${currentPracticeTranscription}</p><small class="text-gray-400 block mt-2">Tap to edit, swipe up, swipe down.</small>`;
+                }
+                else if (context === 'inference') {
+                    // --- UPDATED LOGIC ---
+                    // Find the "..." placeholder and replace it, or append to the last line
+                    /**
+                    if (inferenceConversation.length > 0) {
+                        const lastLine = inferenceConversation[inferenceConversation.length - 1];
+                        if (lastLine === "...") {
+                            // This is the first chunk for this new line
+                            inferenceConversation[inferenceConversation.length - 1] = text + " ";
+                        } else {
+                            // This is a subsequent chunk, append to the last line
+                            inferenceConversation[inferenceConversation.length - 1] += text + " ";
+                        }
+                    } else {
+                        // Fallback in case something went wrong
+                        inferenceConversation.push(text + " ");
+                    }*/
+                    inferenceConversation.length = 0
+                    inferenceConversation.push(text + " ")
+                    renderInferenceTranscription();
+                    
+                    // --- REMOVED BUG ---
+                    // This was stopping recording after the first chunk.
+                    // if (isInferenceRecording) {
+                    //     toggleInferenceRecording();
+                    // }
+                }
+            }
+
+            else if (msg.action === 'acoustic_analysis') {
+                // ... (for Practice Screen)
+                const payload = msg.analysis; // Extract payload
+                const analysisOutput = document.getElementById('practice-analysis-output');
+                
+                let resultsHtml = '';
+                if (payload[0]) {
+                    resultsHtml = `
+                        <p><strong>Energy:</strong> ${payload[0].energy ? payload[0].energy.toFixed(3) : 'N/A'}</p>
+                        <p><strong>Zero Crossing Rate:</strong> ${payload[0].zcr ? payload[0].zcr.toFixed(3) : 'N/A'}</p>
+                        <p><strong>Spectral Flatness:</strong> ${payload[0].flatness ? payload[0].flatness.toFixed(3) : 'N/A'}</p>
+                    `;
+                } else {
+                    resultsHtml = '<p>Could not calculate acoustic features.</p>';
+                }
+                
+                let adviceHtml = '';
+                if (payload[1] && payload[1].length > 0) {
+                    adviceHtml = `
+                        <h5 class="text-md font-semibold font-sans text-rose-700 mt-3 mb-1">Feedback:</h5>
+                        <ul class="list-disc list-inside space-y-1">
+                            ${payload[1].map(item => `<li>${item}</li>`).join('')}
+                        </ul>
+                    `;
+                } else {
+                    adviceHtml = '<p>No specific feedback at this time.</p>';
+                }
+
+                analysisOutput.innerHTML = `
+                    <h4 class="text-lg font-semibold font-sans text-rose-800 mb-2">Acoustic Analysis</h4>
+                    ${resultsHtml}
+                    ${adviceHtml}
+                `;
+            }
+
+            else if (msg.action === 'word_alternatives') {
+                // For Inference Modal
+                const alternatives = msg.alternatives || [];
+                const word = msg.word || "word";
+                
+                const alternativesHtml = alternatives.map(alt =>
+                    `<button class="w-full text-left p-3 bg-rose-50 hover:bg-rose-100 rounded-lg" onclick="selectWordAlternative(this, '${word}')">${alt}</button>`
+                ).join('');
+                
+                showModal(`Alternatives for "${word}"`, `<div class="space-y-2">${alternativesHtml}</div>`);
+            }
+
+            else if (msg.action === 'tts_audio') {
+                // For Inference "Say Aloud"
+                console.log("Received TTS audio data.");
+                // In a real app, you'd decode this base64 and play it.
+                // For now, just close the modal and show a confirmation.
+                closeModal();
+                showModal("Say Aloud", "Audio playback finished (simulated).");
+            }
+            
+            else if (msg.action === 'audio_file') {
+                // ... (for Train AI Mode 2)
+                console.log('Received audio file URL:', msg.url);
+
+                const player = document.getElementById('conversation-player');
+                
+                // 1. Safety Check: Ensure player exists
+                if (!player) {
+                    console.error("Audio player element not found!");
+                    return;
+                }
+
+                // 2. Handle Server URL (If msg.url is relative, prepend your API server address)
+                // Adjust 'http://localhost:3000' to your actual Node server address
+                let finalUrl = msg.url;
+
+                // 3. Cache Busting: Force browser to reload the file
+                finalUrl += `?t=${new Date().getTime()}`;
+
+                // 4. Update Source
+                player.src = finalUrl;
+                
+                // 5. Error Listener (Optional but recommended)
+                player.onerror = () => {
+                    console.error("Error loading audio:", player.error);
+                    alert("Failed to load conversation audio.");
+                };
+
+                player.load();
+            }
+
+        }
+
+        function startDev(){
+            devMode = true;
+        }
+
+        // Audio-player handlers
+        const player = document.getElementById('conversation-player');
+        const playBtn = document.getElementById('custom-play-btn');
+        const timeText = document.getElementById('time-text');
+
+        // 3. Wrapper for Time Update
+        function customTimeUpdate(event) {
+            // Run your original handler if it exists
+            if (typeof handleAudioPlay === "function") {
+                handleAudioTimeUpdate(event); 
+            }
+            // Run our UI update
+            updateTimeDisplay();
+            
+            // Auto-reset UI when audio ends naturally
+            if(player.ended) {
+                playBtn.disabled = false;
+                playBtn.innerHTML = "PLAY AGAIN";
+            }
+        }
+
+        // Helper: Format Seconds to MM:SS
+        function formatTime(seconds) {
+            if (isNaN(seconds)) return "00:00";
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        // Update the Text Logic
+        function updateTimeDisplay() {
+            const current = player.currentTime;
+            // Check if duration is available, otherwise 0
+            const duration = player.duration || 0; 
+            const remaining = duration - current;
+
+            // Display format: Played / Remaining
+            timeText.textContent = `${formatTime(current)} / ${formatTime(remaining)}`;
+        }
+
+        function triggerPlay() {
+            player.play();
+            playBtn.disabled = true;
+            playBtn.innerHTML = "PLAYING...";
+        }
+
+        function triggerStop() {
+            // Only show modal if audio has started (currentTime > 0)
+            if (player.currentTime > 0) {
+                
+                // Generate HTML for the YES / NO buttons
+                const actionButtons = `
+                    <div class="modal-actions">
+                        <button class="modal-btn modal-btn-confirm" onclick="confirmStopAction()">Yes, Stop</button>
+                        <button class="modal-btn modal-btn-cancel" onclick="closeModal()">Cancel</button>
+                    </div>
+                `;
+
+                // Call YOUR custom function
+                // We append the buttons to the message text
+                console.log("showing modal message")
+                showModal("Confirmation Required", "Are you sure you want to stop listening?<br>Progress will be lost." + actionButtons);
+            
+            }
+        }
+
+        function showNewBlockAnimation(newBlockName) {
+            // 1. Fire Confetti (requires canvas-confetti library)
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 150,
+                    spread: 80,
+                    origin: { y: 0.6 },
+                    zIndex: 9999
+                });
+            }
+
+            // 2. Create the colorful pop-up element
+            const popup = document.createElement('div');
+            // Using Tailwind to center it over everything and handle fading
+            popup.className = "fixed inset-0 flex items-center justify-center pointer-events-none z-[9999] transition-opacity duration-700 opacity-100";
+            
+            const textElement = document.createElement('h1');
+            // Colorful gradient text with a pop-in bounce animation
+            textElement.className = "text-6xl md:text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-red-500 drop-shadow-2xl animate-bounce";
+            textElement.textContent = newBlockName;
+            
+            popup.appendChild(textElement);
+            document.body.appendChild(popup);
+
+            // 3. Fade out and remove the pop-up after 2 seconds
+            setTimeout(() => {
+                popup.classList.replace('opacity-100', 'opacity-0');
+                setTimeout(() => popup.remove(), 700); // wait for fade transition to finish
+            }, 2000);
+        }
+
+        // Actual Stop Logic (called when user clicks "Yes" in modal)
+        function confirmStopAction() {
+            player.pause();
+            player.currentTime = 0; // Reset
+            
+            // Reset UI
+            playBtn.disabled = false;
+            playBtn.innerHTML = `
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg> PLAY`;
+            
+            updateTimeDisplay(); 
+            closeModal(); // Close the modal
+        }
+
+        // Prevent double-tap to zoom on iOS and other stubborn browsers
+        let lastTouchEnd = 0;
+
+        document.addEventListener('touchend', function (event) {
+            let now = (new Date()).getTime();
+            
+            // If the time between taps is less than 300ms, it's a double-tap
+            if (now - lastTouchEnd <= 300) {
+                event.preventDefault(); // Stop the browser from zooming
+            }
+            
+            lastTouchEnd = now;
+        }, { passive: false }); // 'passive: false' is required to allow preventDefault()
+
+        // Control record button size
+        function fitTextToContainer() {
+            const container = document.getElementById('record-container');
+            const textElement = document.getElementById('record-button-text');
+
+            if (!container || !textElement) return;
+
+            // 1. Reset font size so it bounces back to default before measuring
+            textElement.style.fontSize = ''; 
+
+            // 2. Wait for the browser to render the new text, THEN measure and shrink
+            innerText = textElement.innerText;
+            if (innerText.length > 75){
+                textElement.style.fontSize = '5cqh'
+            }
+            else if (innerText.length > 95){
+                textElement.style.fontSize = '4cqh'
+            }
+        }
+
+// Note: If you dynamically change the text content inside "#record-button-text" 
+// via JavaScript later, make sure to call fitTextToContainer() right after you update it!
+
+        // --- 2. Your Modal Logic ---
+
+        // --- Initializers ---
+        initSwipeListeners(); // Attach swipe listeners for practice screen
+        initInferenceSwipeListeners(); // Attach swipe listeners for inference screen
+        connectWebSocket(); // Start the WebSocket connection
+
+    </script>
+
+</body>
+</html>
