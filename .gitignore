@@ -1,0 +1,12 @@
+tmp_wav/
+__pycache__
+whisper_client.log
+.vscode
+data_recorded/
+data_recorded_sidelined/
+data_for_training/
+knowledge_base/secret_knowledge/
+data
+clients
+artifacts/checkpoint/*
+wandb/*
