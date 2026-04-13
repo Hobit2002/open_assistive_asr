@@ -1,0 +1,14 @@
+{
+    "energy": {
+        "mean": 0.05,
+        "advice_low": "Your voice seems a bit quiet. Try speaking with more energy and projection from your diaphragm."
+    },
+    "zcr": {
+        "mean": 0.08,
+        "advice_high": "The analysis suggests your speech might be a bit breathy or raspy. Focus on producing a clearer, more solid tone."
+    },
+    "flatness": {
+        "mean": 0.01,
+        "advice_high": "Your voice sounds a little 'flat' or 'noisy'. Try to add more melodic intonation and vary your pitch."
+    }
+}

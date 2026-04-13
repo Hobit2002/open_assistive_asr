@@ -1,0 +1,11 @@
+{
+    "form_prompt":[
+        "Continue the provided dialogue of characterA and characterB (no other character) by at least 80 more lines on the following topic:",
+        "Characters use at most five words per sentence. Keep the vocabulary simple. Take care of the correct Czech word order.",
+        "Make sure to stick to the line format: '<speaker_name>:<content>"
+    ],
+    "characterA": "Filip",
+    "characterB": "Robert",
+    "greeting":["Filip: Ahoj, Roberte","Robert: Ahoj, Filipe"],
+    "bait":["Filip: Mám pro dnešek zajímavé téma","Robert: To už se těším","Filip: Včera jsem o něm četl","Robert: Tak povídej"]
+}
